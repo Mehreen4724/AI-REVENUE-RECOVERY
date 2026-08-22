@@ -1,12 +1,16 @@
 "use client";
 
 import { useCart } from "@/lib/cart-context";
+import { supabase } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export default function CheckoutPage() {
   const { items, updateQuantity, removeFromCart, totalPrice, clearCart } = useCart();
-  const [placed, setPlaced] = useState(false);
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -19,32 +23,36 @@ export default function CheckoutPage() {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPlaced(true);
-    clearCart();
-  };
+    setError("");
+    setLoading(true);
 
-  if (placed) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-6">
-        <div className="bg-white rounded-lg shadow-sm p-10 text-center max-w-md">
-          <div className="text-5xl mb-4">✅</div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Order Placed!</h1>
-          <p className="text-gray-500 mb-6">
-            Thanks, {form.name || "there"}! Your order has been received. This is a
-            demo checkout — no payment was actually processed.
-          </p>
-          <Link
-            href="/store"
-            className="inline-block bg-teal-600 hover:bg-teal-700 text-white px-5 py-2.5 rounded-md text-sm font-semibold transition"
-          >
-            Back to Store
-          </Link>
-        </div>
-      </div>
-    );
-  }
+    const { data, error: insertError } = await supabase
+      .from("orders")
+      .insert({
+        customer_name: form.name,
+        customer_email: form.email,
+        address: form.address,
+        city: form.city,
+        phone: form.phone,
+        items: items,
+        total_amount: totalPrice,
+        status: "pending",
+      })
+      .select()
+      .single();
+
+    setLoading(false);
+
+    if (insertError || !data) {
+      setError("Order save nahi ho saka: " + insertError?.message);
+      return;
+    }
+
+    clearCart();
+    router.push(`/orders/${data.id}`);
+  };
 
   if (items.length === 0) {
     return (
@@ -177,15 +185,22 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
+              {error && (
+                <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-md">
+                  {error}
+                </p>
+              )}
+
               <div className="pt-2">
                 <p className="text-xs text-gray-400 mb-3">
                   💳 This is a demo checkout — no real payment gateway is connected.
                 </p>
                 <button
                   type="submit"
+                  disabled={loading}
                   className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-md text-sm font-semibold transition"
                 >
-                  Place Order
+                  {loading ? "Placing Order..." : "Place Order"}
                 </button>
               </div>
             </form>
